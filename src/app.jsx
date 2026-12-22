@@ -24,11 +24,11 @@ function useStored(key, initialValue) {
   return [value, setValue, saved];
 }
 
-function exportNote(note) {
-  const url = URL.createObjectURL(new Blob([note], { type: 'text/plain;charset=utf-8' }));
+function downloadFile(blob, name) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = noteName;
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -49,13 +49,84 @@ function Calculator() {
   </div>;
 }
 
+const previewableImages = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
+const textExtensions = /\.(txt|csv|md|json|log|xml|html|css|js)$/i;
+
+function Explorer({ note, openNotes }) {
+  const [files, setFiles] = useState([]);
+  const [selected, setSelected] = useState(0);
+  const [preview, setPreview] = useState(null);
+  const file = files[selected - 1];
+
+  useEffect(() => {
+    if (!file) return;
+    if (previewableImages.has(file.type)) {
+      const url = URL.createObjectURL(file);
+      setPreview({ file, url });
+      return () => URL.revokeObjectURL(url);
+    }
+    if (!file.type.startsWith('text/') && !textExtensions.test(file.name)) {
+      setPreview({ file, message: 'Este formato pode ser baixado pelo botão abaixo.' });
+      return;
+    }
+    let current = true;
+    file.slice(0, 200000).text().then(
+      text => { if (current) setPreview({ file, text, truncated: file.size > 200000 }); },
+      () => { if (current) setPreview({ file, message: 'Não foi possível ler o arquivo.' }); },
+    );
+    return () => { current = false; };
+  }, [file]);
+
+  function addFiles(event) {
+    const incoming = Array.from(event.target.files);
+    if (!incoming.length) return;
+    setSelected(files.length + 1);
+    setFiles(previous => [...previous, ...incoming]);
+    event.target.value = '';
+  }
+
+  const currentPreview = preview?.file === file ? preview : null;
+  return <div className="explorer">
+    <div className="toolbar">
+      <span>Área de trabalho › Documentos</span>
+      <label className="action import-button">
+        Abrir arquivos
+        <input type="file" aria-label="Abrir arquivos" multiple onChange={addFiles} />
+      </label>
+    </div>
+    <div className="file-panes">
+      <div className="file-list">
+        <button aria-pressed={selected === 0} onClick={() => setSelected(0)}>▤ {noteName}</button>
+        {files.map((item, index) => <button key={index} aria-pressed={selected === index + 1}
+          onClick={() => setSelected(index + 1)}>▤ {item.name}</button>)}
+      </div>
+      <div className="preview">
+        <h2>Prévia</h2>
+        {file ? <>
+          <p className="preview-name">{file.name}</p>
+          {currentPreview?.url && <img src={currentPreview.url} alt={file.name} />}
+          {currentPreview?.text !== undefined && <pre>{currentPreview.text || 'Arquivo vazio'}</pre>}
+          {currentPreview?.truncated && <p>Prévia parcial. Baixe o arquivo para ver todo o conteúdo.</p>}
+          {currentPreview?.message && <p>{currentPreview.message}</p>}
+          {!currentPreview && <p role="status">Carregando prévia…</p>}
+          <button className="action" onClick={() => downloadFile(file, file.name)}>Baixar arquivo</button>
+        </> : <>
+          <pre>{note || 'Abra o Bloco de notas para escrever.'}</pre>
+          <button className="action" onClick={openNotes}>Abrir no Bloco de notas</button>
+        </>}
+      </div>
+    </div>
+  </div>;
+}
+
 function Desktop() {
   const [note, setNote, noteSaved] = useStored('raul-desktop-note', '');
   const [palette, setPalette, paletteSaved] = useStored('raul-desktop-wallpaper', 'lagoon');
-  const [windows, setWindows] = useState({});
+  const [windows, setWindows] = useState(() => ({
+    files: { x: Math.max(8, Math.min(190, (window.innerWidth - 580) / 2)), y: 55, z: 1, minimized: false },
+  }));
   const [start, setStart] = useState(false);
   const [query, setQuery] = useState('');
-  const [selectedFile, setSelectedFile] = useState(false);
   const [clock, setClock] = useState(() => new Date());
   const zIndex = useRef(1);
   const drag = useRef(null);
@@ -139,23 +210,9 @@ function Desktop() {
           </div>
         </header>
         <div className="window-content">
-          {id === 'files' && <div className="explorer">
-            <div className="path">Área de trabalho <span>›</span> Documentos</div>
-            <div className="file-panes">
-              <div className="file-list">
-                <button aria-pressed={selectedFile} onClick={() => setSelectedFile(true)}>▤ {noteName}</button>
-              </div>
-              <div className="preview">
-                <h2>Prévia</h2>
-                {selectedFile ? <>
-                  <pre>{note || 'Arquivo vazio'}</pre>
-                  <button className="action" onClick={() => open('notes')}>Abrir no Bloco de notas</button>
-                </> : <p>Selecione um arquivo.</p>}
-              </div>
-            </div>
-          </div>}
+          {id === 'files' && <Explorer note={note} openNotes={() => open('notes')} />}
           {id === 'notes' && <div className="notepad">
-            <div className="toolbar"><span>{noteName}</span><button className="action" onClick={() => exportNote(note)}>Baixar .txt</button></div>
+            <div className="toolbar"><span>{noteName}</span><button className="action" onClick={() => downloadFile(new Blob([note], { type: 'text/plain;charset=utf-8' }), noteName)}>Baixar .txt</button></div>
             <textarea aria-label="Texto da nota" placeholder="Escreva sua nota…" value={note} onChange={event => setNote(event.target.value)} />
             <div className="status" role="status">{noteSaved ? 'Salvo neste navegador' : 'Armazenamento indisponível. Use Baixar .txt.'}</div>
           </div>}

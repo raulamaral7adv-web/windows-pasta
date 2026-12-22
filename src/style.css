@@ -85,3 +85,8 @@ button:hover{background:#ffffff14}
   .taskbar{gap:3px;padding-inline:4px}.taskbar nav{gap:1px}.taskbar nav button{padding-inline:4px}
   .start-button{padding-inline:5px}.show-desktop{width:12px}
 }
+.import-button{cursor:pointer;position:relative;flex-shrink:0}
+.import-button:focus-within{outline:2px solid #eaffad;outline-offset:2px}
+.import-button input{position:absolute;inset:0;inline-size:100%;block-size:100%;opacity:0;cursor:pointer}
+.preview-name{overflow-wrap:anywhere}
+.preview img{display:block;max-width:100%;max-height:210px;object-fit:contain;margin-bottom:12px;border-radius:6px}
